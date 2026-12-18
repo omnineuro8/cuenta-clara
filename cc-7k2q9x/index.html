@@ -445,9 +445,13 @@ function redesLista(){const e=S.emp;return REDES.filter(([k])=>(e[k]||'').trim()
 function redesTexto(){const e=S.emp;return REDES.filter(([k])=>(e[k]||'').trim()).map(([k,n])=>`${n}: ${e[k].trim()}`)}
 function hexRGB(h){h=(h||'#0f766e').replace('#','');return[0,2,4].map(i=>parseInt(h.substr(i,2),16))}
 const tint=(c,k)=>c.map(v=>Math.round(v+(255-v)*k));
-function crearPDF(d){
+/* Genera el PDF y, si no cabe en una página, lo reduce poco a poco hasta que quepa */
+function crearPDF(d){let pdf=crearPDFk(d,1);const n=pdf.getNumberOfPages();if(n===1||n>2)return pdf;
+ for(const k of [.94,.88,.83,.78,.74]){const p2=crearPDFk(d,k);if(p2.getNumberOfPages()===1)return p2;pdf=p2}return crearPDFk(d,1)}
+function crearPDFk(d,K){
  const {jsPDF}=window.jspdf;const e=S.emp;const tp=d.plantilla||e.plantilla||'clasica';
  const pdf=new jsPDF({unit:'mm',format:e.papel||'letter'});
+ if(K<1){const Hpt=pdf.internal.pageSize.getHeight()*72/25.4,cm=()=>pdf.internal.write(`${K} 0 0 ${K} 0 ${(Hpt*(1-K)).toFixed(3)} cm`);cm();const AP0=pdf.addPage.bind(pdf);pdf.addPage=(...a)=>{const r=AP0(...a);cm();return r}}
  { // texto compatible con las fuentes del PDF (quita emojis y símbolos que deforman el texto)
   const cl=v=>String(v??'').replace(/^[ \t]*(?:[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D\u20E3]+[ \t]*)+/gmu,'- ').replace(/\t/g,'   ').replace(/[\u2018\u2019\u00B4\u0060]/g,"'").replace(/[\u201C\u201D\u00AB\u00BB]/g,'"').replace(/[\u2013\u2014\u2212]/g,'-').replace(/\u2026/g,'...')
    .replace(/[\u2022\u25CF\u25AA\u25A0\u25BA\u25B6\u2023\u2043\u2713\u2714\u2705\u2611\u27A4\u2794\u279C\u27A1\u2192\u{1F449}\u{1F4CC}\u{1F539}\u{1F538}\u{1F535}\u{1F536}]/gu,'-')
@@ -456,7 +460,7 @@ function crearPDF(d){
   pdf.text=(t,...a)=>T0(Array.isArray(t)?t.map(cl):cl(t),...a);
   pdf.splitTextToSize=(t,...a)=>S0(cl(t),...a);
  }
- const W=pdf.internal.pageSize.getWidth(),H=pdf.internal.pageSize.getHeight();
+ const W=pdf.internal.pageSize.getWidth()/K,H=pdf.internal.pageSize.getHeight()/K;
  const M=tp==='elegante'?18:15;const CO=tp==='corporativa';
  const C=hexRGB(e.color),t=totales(d);
  const FT=tp==='elegante'?'times':'helvetica';
@@ -475,7 +479,7 @@ function crearPDF(d){
  if(e.marcaAgua&&e.logo&&d.verMarca!==false){const op=+e.marcaOpac||0.08,mw=W*(+e.marcaTam||0.6),k=Math.min(mw/e.logoW,(H*0.6)/e.logoH),w=e.logoW*k,h=e.logoH*k;
   const marca=()=>{try{pdf.saveGraphicsState();pdf.setGState(new pdf.GState({opacity:op}));pdf.addImage(e.logo,'PNG',(W-w)/2,(H-h)/2,w,h,'marca','FAST');pdf.restoreGraphicsState()}catch(_){}};
   marca();const AP=pdf.addPage.bind(pdf);pdf.addPage=(...a)=>{const r=AP(...a);marca();return r};}
- let y=M;const LIM=CO?H-38:H-24;const cur=e.moneda?` (${e.moneda})`:'';
+ let y=M;const LIM=CO?H-30:H-24;const cur=e.moneda?` (${e.moneda})`:'';
 
  /* --- Encabezado --- */
  if(tp==='moderna'||tp==='ejecutiva'){
@@ -626,11 +630,11 @@ function crearPDF(d){
   if(tp==='elegante'){pdf.setFillColor(...C);pdf.rect(0,0,5,H,'F')}
   if(tp==='moderna'||tp==='ejecutiva'){pdf.setFillColor(...C);pdf.rect(0,H-4,W,4,'F');if(p>1){pdf.setFillColor(...DK);pdf.rect(0,0,W,4,'F')}}
   if(CO){
-   let yc=H-36;pdf.setDrawColor(200);pdf.setLineWidth(.3);pdf.line(M,yc,W-M,yc);yc+=5;font('normal',8.5);pdf.setTextColor(60);
+   let yc=H-27;pdf.setDrawColor(200);pdf.setLineWidth(.3);pdf.line(M,yc,W-M,yc);yc+=5;font('normal',8.5);pdf.setTextColor(60);
    if(e.telefono)pdf.text('Tel. '+e.telefono,M,yc);if(e.web)pdf.text(e.web,W/2,yc,{align:'center'});if(e.email)pdf.text(e.email,W-M,yc,{align:'right'});
-   yc+=6;font('bold',8.5);negro();pdf.text(pdf.splitTextToSize(e.nombre,W-2*M)[0],M,yc);
-   font('normal',8);gris();pdf.text(pdf.splitTextToSize([e.ident,e.direccion].filter(Boolean).join('  ·  '),W-2*M)[0],M,yc+4);
-   if(rs.length){font('bold',8);pdf.setTextColor(...C);let x=M,yr=yc+10;rs.forEach(r=>{const a2=anchoRed(r);if(x>M&&x+a2>W-M){x=M;yr+=4.6}dibRed(r,x,yr);x+=a2+7})}
+   if(rs.length){font('bold',8);pdf.setTextColor(...C);const sep=7,filasR=[[]];let acc=0;
+    rs.forEach(r=>{const a2=anchoRed(r);if(acc&&acc+sep+a2>W-2*M){filasR.push([]);acc=0}acc+=(acc?sep:0)+a2;filasR[filasR.length-1].push(r)});
+    let yr=yc+6;filasR.forEach(fr=>{const tot=fr.reduce((s2,r,i)=>s2+anchoRed(r)+(i?sep:0),0);let x=W/2-tot/2;fr.forEach(r=>{dibRed(r,x,yr);x+=anchoRed(r)+sep});yr+=4.6})}
    font('normal',7.5);pdf.setTextColor(150);pdf.text(`Página ${p} de ${n}`,W-M,H-5,{align:'right'});if(e.pie)pdf.text(pdf.splitTextToSize(e.pie,W-2*M-30)[0],M,H-5);
    continue;
   }
