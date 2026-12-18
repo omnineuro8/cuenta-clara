@@ -79,7 +79,7 @@ const DB={db:null,
  get(k){return new Promise(ok=>{const r=this.db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(undefined)})},
  set(k,v){return new Promise((ok,ko)=>{const t=this.db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=ok;t.onerror=()=>ko(t.error)})}
 };
-const EMP0={nombre:'',ident:'',direccion:'',telefono:'',email:'',web:'',logo:'',logoW:0,logoH:0,moneda:'$',decimales:2,impNombre:'IVA',impuesto:0,color:'#0f766e',papel:'letter',prefP:'P-',prefF:'F-',validez:15,credito:0,notaP:'Precios sujetos a cambio después de la fecha de validez.',notaF:'Gracias por su preferencia.',pie:'',plantilla:'clasica',instagram:'',facebook:'',tiktok:'',whatsapp:'',x:'',linkedin:'',youtube:'',pagos:[],firma:'',firmaW:0,firmaH:0,firmaNombre:'',firmaCargo:'',notasJust:true,notasCursiva:false};
+const EMP0={nombre:'',ident:'',direccion:'',telefono:'',email:'',web:'',logo:'',logoW:0,logoH:0,moneda:'$',decimales:2,impNombre:'IVA',impuesto:0,color:'#0f766e',papel:'letter',prefP:'P-',prefF:'F-',validez:15,credito:0,notaP:'Precios sujetos a cambio después de la fecha de validez.',notaF:'Gracias por su preferencia.',pie:'',plantilla:'clasica',instagram:'',facebook:'',tiktok:'',whatsapp:'',x:'',linkedin:'',youtube:'',pagos:[],firma:'',firmaW:0,firmaH:0,firmaNombre:'',firmaCargo:'',notasJust:true,notasCursiva:false,notasTam:8};
 let S={emp:{...EMP0},clientes:[],docs:[],seq:{P:1,F:1}};
 let view='docs',filtro='T',busca='';
 async function load(){for(const k of ['emp','clientes','docs','seq']){const v=await DB.get(k);if(v!==undefined)S[k]=v}S.emp={...EMP0,...S.emp}}
@@ -249,6 +249,7 @@ function vEmpresa(){
   <label>Nota por defecto en facturas</label><textarea id="e_notaF">${esc(e.notaF)}</textarea>
   ${T('pie','Texto corto al pie del PDF (opcional)')}
   <label style="display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px;margin-top:12px"><input type="checkbox" id="e_notasJust" style="width:22px;height:22px" ${e.notasJust!==false?'checked':''}> Notas y formas de pago justificadas</label>
+  <label>Tamaño de letra de notas y formas de pago</label><select id="e_notasTam">${[[7,'Muy pequeña (7)'],[7.5,'Pequeña (7,5)'],[8,'Normal (8)'],[8.5,'Mediana (8,5)'],[9,'Grande (9)'],[10,'Muy grande (10)']].map(([v,n])=>`<option value="${v}" ${(+e.notasTam||8)===v?'selected':''}>${n}</option>`).join('')}</select>
   <label style="display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px;margin-top:8px"><input type="checkbox" id="e_notasCursiva" style="width:22px;height:22px" ${e.notasCursiva?'checked':''}> Notas y formas de pago en <i>cursiva</i></label>
   <div class="grid2"><div><label>Color de la marca</label><input type="color" id="e_color" value="${esc(e.color)}" style="height:44px;padding:4px"></div><div><label>Tamaño de papel</label><select id="e_papel"><option value="letter" ${e.papel==='letter'?'selected':''}>Carta</option><option value="a4" ${e.papel==='a4'?'selected':''}>A4</option></select></div></div>
  </div>
@@ -268,7 +269,7 @@ function vEmpresa(){
  $('#imp').onchange=ev=>importar(ev.target.files[0]);
  $('#eok').onclick=async()=>{
   for(const k of ['firmaNombre','firmaCargo','nombre','ident','direccion','telefono','email','web','moneda',...REDES.map(r=>r[0]),'impNombre','prefP','prefF','notaP','notaF','pie','color','papel','decimales'])S.emp[k]=$('#e_'+k).value.trim();
-  S.emp.notasJust=$('#e_notasJust').checked;S.emp.notasCursiva=$('#e_notasCursiva').checked;
+  S.emp.notasJust=$('#e_notasJust').checked;S.emp.notasCursiva=$('#e_notasCursiva').checked;S.emp.notasTam=+$('#e_notasTam').value;
   S.emp.impuesto=num($('#e_impuesto').value);S.emp.validez=parseInt($('#e_validez').value)||0;S.emp.credito=parseInt($('#e_credito').value)||0;S.emp.decimales=+S.emp.decimales;
   S.seq.P=Math.max(1,parseInt($('#sP').value)||1);S.seq.F=Math.max(1,parseInt($('#sF').value)||1);
   if(!S.emp.nombre){toast('Escribe el nombre de la empresa');return}
@@ -440,7 +441,7 @@ function crearPDF(d){
  const font=(s='normal',z)=>{pdf.setFont(FT,s);if(z)pdf.setFontSize(z)};
  const parrafos=(txt,x,y0,w,lh)=>{let yy=y0;const just=e.notasJust!==false;String(txt||'').split('\n').forEach(par=>{const L=pdf.splitTextToSize(par,w);L.forEach((ln,i)=>{const ws=ln.trim().split(/ +/);
   if(just&&i<L.length-1&&ws.length>1){const tw=ws.reduce((a,b)=>a+pdf.getTextWidth(b),0);const g=(w-tw)/(ws.length-1);if(g>pdf.getTextWidth(' ')*3.2){pdf.text(ln,x,yy)}else{let xx=x;ws.forEach(wd=>{pdf.text(wd,xx,yy);xx+=pdf.getTextWidth(wd)+g})}}else pdf.text(ln,x,yy);yy+=lh})});return yy};
- const estN=()=>e.notasCursiva?'italic':'normal';
+ const estN=()=>e.notasCursiva?'italic':'normal';const TN=+e.notasTam||8,LH=TN*0.42;
  const gris=()=>pdf.setTextColor(105),negro=()=>pdf.setTextColor(30),blanco=()=>pdf.setTextColor(255);
  const titulo=d.tipo==='P'?'PRESUPUESTO':'FACTURA';
  const info=[e.ident,e.direccion,[e.telefono,e.email].filter(Boolean).join('  ·  '),e.web].filter(Boolean);
@@ -558,21 +559,21 @@ function crearPDF(d){
  if(conFirma&&!CO)y=Math.max(y,dibFirma(M+27,yT0-3)+8);
 
  /* --- Notas --- */
- if(d.notas){font('normal',9);const L=pdf.splitTextToSize(d.notas,W-2*M);if(y+L.length*3.8+8>LIM){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0)}
-  font('bold');negro();pdf.text('Notas y condiciones',M,y);y+=5;font(estN());gris();y=parrafos(d.notas,M,y,W-2*M,3.8)+6;}
+ if(d.notas){font(estN(),TN);const L=pdf.splitTextToSize(d.notas,W-2*M);if(y+L.length*LH+8>LIM){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0)}
+  font('bold',TN+1);negro();pdf.text('Notas y condiciones',M,y);y+=TN*0.5+1;font(estN(),TN);gris();y=parrafos(d.notas,M,y,W-2*M,LH)+6;}
 
  /* --- Formas de pago --- */
  const PG=d.verPagos===false?[]:(e.pagos||[]).filter(g=>g.activo!==false).map(pagoTexto);
  const lado=CO&&conFirma,PW=lado?W-2*M-58:W-2*M;
  if(PG.length){
-  font('normal',9);const filas=PG.map(([a,b])=>({a,b:b||'',L:pdf.splitTextToSize(b||'',PW-50)}));
-  const alto=8+filas.reduce((s,f)=>s+Math.max(1,f.L.length)*3.8+2.2,0)+3;
+  font(estN(),TN);const filas=PG.map(([a,b])=>({a,b:b||'',L:pdf.splitTextToSize(b||'',PW-50)}));
+  const alto=8+filas.reduce((s,f)=>s+Math.max(1,f.L.length)*LH+2.2,0)+3;
   if(y+Math.max(alto,lado?altoF:0)>LIM){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0)}
   if(tp==='minimal'){pdf.setDrawColor(...C);pdf.setLineWidth(.4);pdf.line(M,y,M+40,y)}
   else if(CO){pdf.setFillColor(244,245,247);pdf.rect(M,y,PW,alto,'F');pdf.setFillColor(...C);pdf.rect(M,y,1.4,alto,'F')}
   else{pdf.setFillColor(...tint(tp==='ejecutiva'?DK:C,tp==='clasica'?.93:.9));pdf.roundedRect(M,y,PW,alto,2,2,'F')}
   let yy=y+6;font('bold',9.5);pdf.setTextColor(...(tp==='ejecutiva'?DK:C));pdf.text('FORMAS DE PAGO',M+4,yy);yy+=5.5;
-  filas.forEach(f=>{font('bold',9);negro();pdf.text(f.a,M+4,yy);font(estN(),9);pdf.setTextColor(70);parrafos(f.b,M+46,yy,PW-50,3.8);yy+=Math.max(1,f.L.length)*3.8+2.2});
+  filas.forEach(f=>{font('bold',TN);negro();pdf.text(f.a,M+4,yy);font(estN(),TN);pdf.setTextColor(70);parrafos(f.b,M+46,yy,PW-50,LH);yy+=Math.max(1,f.L.length)*LH+2.2});
   if(lado)dibFirma(W-M-27,y+2);
   y+=Math.max(alto,lado?altoF:0);
  }else if(lado){if(y+altoF>LIM){pdf.addPage();y=M}dibFirma(W-M-27,y+2);y+=altoF}
