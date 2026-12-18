@@ -349,7 +349,7 @@ function importar(file){
 }
 
 /* ===== PDF ===== */
-const PLANTILLAS=[['clasica','Clásica'],['moderna','Moderna'],['minimal','Minimalista'],['elegante','Elegante'],['ejecutiva','Ejecutiva']];
+const PLANTILLAS=[['clasica','Clásica'],['moderna','Moderna'],['minimal','Minimalista'],['elegante','Elegante'],['ejecutiva','Ejecutiva'],['corporativa','Corporativa']];
 const REDES=[['instagram','Instagram','@usuario'],['facebook','Facebook','pagina'],['tiktok','TikTok','@usuario'],['whatsapp','WhatsApp','+58 412 0000000'],['x','X (Twitter)','@usuario'],['linkedin','LinkedIn','empresa'],['youtube','YouTube','@canal']];
 function redesTexto(){const e=S.emp;return REDES.filter(([k])=>(e[k]||'').trim()).map(([k,n])=>`${n}: ${e[k].trim()}`)}
 function hexRGB(h){h=(h||'#0f766e').replace('#','');return[0,2,4].map(i=>parseInt(h.substr(i,2),16))}
@@ -357,8 +357,16 @@ const tint=(c,k)=>c.map(v=>Math.round(v+(255-v)*k));
 function crearPDF(d){
  const {jsPDF}=window.jspdf;const e=S.emp;const tp=d.plantilla||e.plantilla||'clasica';
  const pdf=new jsPDF({unit:'mm',format:e.papel||'letter'});
+ { // texto compatible con las fuentes del PDF (quita emojis y símbolos que deforman el texto)
+  const cl=v=>String(v??'').replace(/^[ \t]*(?:[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D\u20E3]+[ \t]*)+/gmu,'- ').replace(/\t/g,'   ').replace(/[\u2018\u2019\u00B4\u0060]/g,"'").replace(/[\u201C\u201D\u00AB\u00BB]/g,'"').replace(/[\u2013\u2014\u2212]/g,'-').replace(/\u2026/g,'...')
+   .replace(/[\u2022\u25CF\u25AA\u25A0\u25BA\u25B6\u2023\u2043\u2713\u2714\u2705\u2611\u27A4\u2794\u279C\u27A1\u2192\u{1F449}\u{1F4CC}\u{1F539}\u{1F538}\u{1F535}\u{1F536}]/gu,'-')
+   .replace(/[\u00A0\u2000-\u200B\u202F\u205F\u3000]/g,' ').replace(/[^\n\u0020-\u007E\u00A1-\u00FF\u20AC]/gu,'').replace(/^[ ]+(?=- )/gm,'').replace(/ {2,}/g,m=>m.length>3?'   ':m);
+  const T0=pdf.text.bind(pdf),S0=pdf.splitTextToSize.bind(pdf);
+  pdf.text=(t,...a)=>T0(Array.isArray(t)?t.map(cl):cl(t),...a);
+  pdf.splitTextToSize=(t,...a)=>S0(cl(t),...a);
+ }
  const W=pdf.internal.pageSize.getWidth(),H=pdf.internal.pageSize.getHeight();
- const M=tp==='elegante'?18:15;
+ const M=tp==='elegante'?18:15;const CO=tp==='corporativa';
  const C=hexRGB(e.color),t=totales(d);
  const FT=tp==='elegante'?'times':'helvetica';
  const DK=tp==='ejecutiva'?[38,45,56]:C; // color de títulos/tabla
@@ -369,7 +377,7 @@ function crearPDF(d){
  const meta=[['Nº',d.numero],['Fecha',fFecha(d.fecha)]];if(d.vence)meta.push([d.tipo==='P'?'Válido hasta':'Vence',fFecha(d.vence)]);
  const logoBox=(x,yy,mw,mh,al='l')=>{if(!e.logo)return{w:0,h:0};const k=Math.min(mw/e.logoW,mh/e.logoH);const w=e.logoW*k,h=e.logoH*k;const xx=al==='c'?x-w/2:al==='r'?x-w:x;try{pdf.addImage(e.logo,'PNG',xx,yy,w,h)}catch(_){}return{w,h}};
  const metaDer=(yy,col)=>{meta.forEach(([a,b])=>{font('normal',10);col?pdf.setTextColor(...col):gris();pdf.text(a+':',W-M-32,yy,{align:'right'});font('bold');col?pdf.setTextColor(...col):negro();pdf.text(b,W-M,yy,{align:'right'});yy+=5});return yy};
- let y=M;
+ let y=M;const LIM=CO?H-34:H-24;const cur=e.moneda?` (${e.moneda})`:'';
 
  /* --- Encabezado --- */
  if(tp==='moderna'||tp==='ejecutiva'){
@@ -381,6 +389,24 @@ function crearPDF(d){
   y=bh+13;
   font('bold',22);pdf.setTextColor(...(tp==='ejecutiva'?C:DK));pdf.text(titulo,M,y);
   const ym=metaDer(y-6);y=Math.max(y+7,ym+3);
+ }else if(CO){
+  font('normal',26);negro();pdf.text(d.tipo==='P'?'Presupuesto':'Factura',M,y+9);
+  const lg=logoBox(W-M,y,44,34,'r');
+  y=Math.max(y+16,y+lg.h)+7;
+  font('bold',9);negro();pdf.text(e.nombre,M,y);const wN=pdf.getTextWidth(e.nombre);
+  const resto=[e.ident,e.direccion].filter(Boolean).join(', ');if(resto){font('normal',9);gris();pdf.text(pdf.splitTextToSize(', '+resto,W-2*M-wN-2)[0],M+wN,y)}
+  y+=9;
+  const c0=d.cli||{};font('bold',9);negro();pdf.text('PARA',M,y);let yl=y+5;font('normal',9.5);
+  [c0.nombre,c0.doc,c0.direccion,[c0.telefono,c0.email].filter(Boolean).join('  ·  ')].filter(Boolean).forEach(v=>pdf.splitTextToSize(v,105).forEach(l=>{pdf.text(l,M,yl);yl+=4.6}));
+  let yr=y+5;meta.forEach(([a,b])=>{font('normal',9.5);gris();pdf.text(a+':',W-M-64,yr);font('bold');negro();pdf.text(b,W-M,yr,{align:'right'});yr+=5});
+  y=Math.max(yl,yr)+9;
+  const bw=(W-2*M)/4,bh=19;
+  const cells=[[d.tipo==='P'?'Presupuesto Nº':'Factura Nº',d.numero],['Fecha de emisión',fFecha(d.fecha)],[d.tipo==='P'?'Válido hasta':'Vencimiento',d.vence?fFecha(d.vence):'-'],['Total a pagar'+cur,money(t.total)]];
+  cells.forEach(([a,b],i)=>{const x=M+i*bw;pdf.setFillColor(...(i===3?[52,52,56]:C));pdf.rect(x,y,bw+(i<3?.2:0),bh,'F');
+   if(i&&i<3){pdf.setDrawColor(255);pdf.setLineWidth(.35);pdf.line(x,y,x,y+bh)}
+   font('normal',7.5);pdf.setTextColor(...(i===3?[205,205,210]:tint(C,.65)));pdf.text(a,x+3,y+5.5);
+   font('normal',i===3?12.5:12);blanco();pdf.text(pdf.splitTextToSize(String(b),bw-5)[0],x+3,y+13)});
+  y+=bh+3;
  }else if(tp==='elegante'){
   const lg=logoBox(W/2,y,50,24,'c');y+=lg.h?lg.h+6:2;
   font('bold',17);pdf.setTextColor(...C);pdf.text(e.nombre,W/2,y,{align:'center'});y+=5.5;
@@ -401,7 +427,7 @@ function crearPDF(d){
  }
 
  /* --- Cliente --- */
- const cl=d.cli||{};const cli=[cl.doc,cl.direccion,[cl.telefono,cl.email].filter(Boolean).join('  ·  ')].filter(Boolean);
+ if(!CO){const cl=d.cli||{};const cli=[cl.doc,cl.direccion,[cl.telefono,cl.email].filter(Boolean).join('  ·  ')].filter(Boolean);
  const ch=12+cli.length*4.5;
  if(tp==='clasica'){pdf.setFillColor(245,247,250);pdf.roundedRect(M,y,W-2*M,ch,2,2,'F')}
  else if(tp==='moderna'){pdf.setFillColor(...tint(C,.9));pdf.roundedRect(M,y,W-2*M,ch,2,2,'F');pdf.setFillColor(...C);pdf.rect(M,y,1.6,ch,'F')}
@@ -411,12 +437,13 @@ function crearPDF(d){
  font('bold',8);tp==='moderna'?pdf.setTextColor(...C):gris();pdf.text(tp==='minimal'?'FACTURAR A':'CLIENTE',cx0,y+5);
  font('bold',11);negro();pdf.text(cl.nombre||'',cx0,y+10.5);
  font('normal',9);gris();cli.forEach((s,i)=>pdf.text(pdf.splitTextToSize(s,W-2*M-8)[0],cx0,y+15+i*4.5));
- y+=ch+7;
+ y+=ch+7;}
 
  /* --- Tabla --- */
  const cx=[M+3,W-M-72,W-M-38,W-M-3];
  const cab=()=>{font('bold',9);
-  if(tp==='minimal'){pdf.setTextColor(...C);['DESCRIPCIÓN','CANT.','PRECIO','TOTAL'].forEach((s,i)=>pdf.text(s,i?cx[i]:M,y+5.4,{align:i?'right':'left'}));pdf.setDrawColor(...C);pdf.setLineWidth(.6);pdf.line(M,y+8,W-M,y+8)}
+  if(CO){negro();['Descripción','Cantidad','Precio'+cur,'Importe'+cur].forEach((v,i)=>pdf.text(v,i?cx[i]:M,y+5.4,{align:i?'right':'left'}));pdf.setDrawColor(70);pdf.setLineWidth(.5);pdf.line(M,y+8,W-M,y+8)}
+  else if(tp==='minimal'){pdf.setTextColor(...C);['DESCRIPCIÓN','CANT.','PRECIO','TOTAL'].forEach((s,i)=>pdf.text(s,i?cx[i]:M,y+5.4,{align:i?'right':'left'}));pdf.setDrawColor(...C);pdf.setLineWidth(.6);pdf.line(M,y+8,W-M,y+8)}
   else{pdf.setFillColor(...(tp==='elegante'?[55,55,60]:DK));pdf.rect(M,y,W-2*M,8,'F');blanco();
    ['DESCRIPCIÓN','CANT.','PRECIO','TOTAL'].forEach((s,i)=>pdf.text(s,cx[i],y+5.4,{align:i?'right':'left'}))}
   y+=8;font('normal');negro()};
@@ -424,19 +451,25 @@ function crearPDF(d){
  const wd=cx[1]-cx[0]-22;
  d.items.forEach((it,i)=>{
   font('normal',9.5);const L=pdf.splitTextToSize(it.d||'-',wd);const rh=Math.max(8,L.length*4.6+3.4);
-  if(y+rh>H-30){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0);cab()}
+  if(y+rh>LIM-6){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0);cab()}
   if(i%2&&(tp==='clasica'||tp==='moderna'||tp==='ejecutiva')){pdf.setFillColor(...(tp==='clasica'?[248,250,252]:tint(tp==='ejecutiva'?DK:C,.94)));pdf.rect(M,y,W-2*M,rh,'F')}
-  negro();const x0=tp==='minimal'?M:cx[0];pdf.text(L,x0,y+5.2);
+  negro();const x0=(tp==='minimal'||CO)?M:cx[0];pdf.text(L,x0,y+5.2);
   pdf.text((+it.c).toLocaleString('es-CO',{maximumFractionDigits:3}),cx[1],y+5.2,{align:'right'});pdf.text(money(it.p),cx[2],y+5.2,{align:'right'});pdf.text(money(it.c*it.p),cx[3],y+5.2,{align:'right'});
   y+=rh;pdf.setDrawColor(228);pdf.setLineWidth(.2);pdf.line(M,y,W-M,y);
  });
 
  /* --- Totales --- */
  const filas=[['Subtotal',money(t.sub)]];if(t.des)filas.push([`Descuento (${d.desc}%)`,'- '+money(t.des)]);if(t.imp)filas.push([`${e.impNombre||'Impuesto'} (${d.imp}%)`,money(t.imp)]);
- if(y+filas.length*6+18>H-30){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0)}
- y+=7;
+ const conFirma=e.firma&&d.verFirma!==false;
+ if(CO&&!t.des&&!t.imp)filas.length=0;
+ const altoT=filas.length*6+18,altoF=conFirma?24+3+(e.firmaNombre?4.5:0)+(e.firmaCargo?4.5:0)+6:0;
+ if(y+(CO?altoT:Math.max(altoT,altoF+8))>LIM){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0)}
+ y+=7;let yT0=y;
  filas.forEach(([a,b])=>{font('normal',10);gris();pdf.text(a,W-M-45,y,{align:'right'});negro();pdf.text(b,W-M-3,y,{align:'right'});y+=6});
- if(tp==='minimal'||tp==='elegante'){
+ if(CO){
+  pdf.setDrawColor(70);pdf.setLineWidth(.5);pdf.line(M,y-1,W-M,y-1);font('bold',11);negro();
+  pdf.text('Total'+cur,M,y+5.5);pdf.text(money(t.total),W-M-3,y+5.5,{align:'right'});pdf.setLineWidth(.3);pdf.line(M,y+9,W-M,y+9);y+=17;yT0=y;
+ }else if(tp==='minimal'||tp==='elegante'){
   pdf.setDrawColor(...C);pdf.setLineWidth(.5);pdf.line(W-M-85,y-2.5,W-M,y-2.5);if(tp==='elegante')pdf.line(W-M-85,y+6.8,W-M,y+6.8);
   font('bold',13);pdf.setTextColor(...C);pdf.text('TOTAL',W-M-45,y+3.6,{align:'right'});pdf.text(money(t.total),W-M-3,y+3.6,{align:'right'});y+=17;
  }else{
@@ -444,40 +477,51 @@ function crearPDF(d){
   pdf.text('TOTAL',W-M-45,y+4.6,{align:'right'});pdf.text(money(t.total),W-M-3,y+4.6,{align:'right'});y+=18;
  }
 
+ /* --- Firma (a la izquierda de los totales) --- */
+ const dibFirma=(cxF,yf)=>{
+  const fw=58,fh=22;const k=Math.min(fw/e.firmaW,fh/e.firmaH);const w=e.firmaW*k,h=e.firmaH*k;
+  try{pdf.addImage(e.firma,'PNG',cxF-w/2,yf+(fh-h),w,h)}catch(_){}
+  yf+=fh+1.5;pdf.setDrawColor(120);pdf.setLineWidth(.3);pdf.line(cxF-33,yf,cxF+33,yf);yf+=4.5;
+  if(e.firmaNombre){font('bold',9.5);negro();pdf.text(e.firmaNombre,cxF,yf,{align:'center'});yf+=4.5}
+  if(e.firmaCargo){font('normal',8.5);gris();pdf.text(e.firmaCargo,cxF,yf,{align:'center'});yf+=4.5}
+  return yf;};
+ if(conFirma&&!CO)y=Math.max(y,dibFirma(M+36,yT0-3)+8);
+
  /* --- Notas --- */
- if(d.notas){font('normal',9);const L=pdf.splitTextToSize(d.notas,W-2*M);if(y+L.length*4.4+8>H-30){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0)}
-  font('bold');negro();pdf.text('Notas y condiciones',M,y);y+=5;font('normal');gris();pdf.text(L,M,y);y+=L.length*4.4+6;}
+ if(d.notas){font('normal',9);const L=pdf.splitTextToSize(d.notas,W-2*M);if(y+L.length*3.8+8>LIM){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0)}
+  font('bold');negro();pdf.text('Notas y condiciones',M,y);y+=5;font(CO?'italic':'normal');gris();pdf.text(L,M,y);y+=L.length*3.8+6;}
 
  /* --- Formas de pago --- */
  const PG=d.verPagos===false?[]:(e.pagos||[]).filter(g=>g.activo!==false).map(pagoTexto);
+ const lado=CO&&conFirma,PW=lado?W-2*M-72:W-2*M;
  if(PG.length){
-  font('normal',9);const filas=PG.map(([a,b])=>({a,L:pdf.splitTextToSize(b||'',W-2*M-50)}));
-  const alto=8+filas.reduce((s,f)=>s+Math.max(1,f.L.length)*4.4+2.2,0)+3;
-  if(y+alto>H-30){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0)}
+  font('normal',9);const filas=PG.map(([a,b])=>({a,L:pdf.splitTextToSize(b||'',PW-50)}));
+  const alto=8+filas.reduce((s,f)=>s+Math.max(1,f.L.length)*3.8+2.2,0)+3;
+  if(y+Math.max(alto,lado?altoF:0)>LIM){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0)}
   if(tp==='minimal'){pdf.setDrawColor(...C);pdf.setLineWidth(.4);pdf.line(M,y,M+40,y)}
-  else{pdf.setFillColor(...tint(tp==='ejecutiva'?DK:C,tp==='clasica'?.93:.9));pdf.roundedRect(M,y,W-2*M,alto,2,2,'F')}
+  else if(CO){pdf.setFillColor(244,245,247);pdf.rect(M,y,PW,alto,'F');pdf.setFillColor(...C);pdf.rect(M,y,1.4,alto,'F')}
+  else{pdf.setFillColor(...tint(tp==='ejecutiva'?DK:C,tp==='clasica'?.93:.9));pdf.roundedRect(M,y,PW,alto,2,2,'F')}
   let yy=y+6;font('bold',9.5);pdf.setTextColor(...(tp==='ejecutiva'?DK:C));pdf.text('FORMAS DE PAGO',M+4,yy);yy+=5.5;
-  filas.forEach(f=>{font('bold',9);negro();pdf.text(f.a,M+4,yy);font('normal',9);pdf.setTextColor(70);pdf.text(f.L.length?f.L:[''],M+46,yy);yy+=Math.max(1,f.L.length)*4.4+2.2});
-  y+=alto;
- }
+  filas.forEach(f=>{font('bold',9);negro();pdf.text(f.a,M+4,yy);font('normal',9);pdf.setTextColor(70);pdf.text(f.L.length?f.L:[''],M+46,yy);yy+=Math.max(1,f.L.length)*3.8+2.2});
+  if(lado)dibFirma(W-M-37,y);
+  y+=Math.max(alto,lado?altoF:0);
+ }else if(lado){if(y+altoF>LIM){pdf.addPage();y=M}dibFirma(W-M-37,y);y+=altoF}
 
- /* --- Firma --- */
- if(e.firma&&d.verFirma!==false){
-  const fw=60,fh=24;const k=Math.min(fw/e.firmaW,fh/e.firmaH);const w=e.firmaW*k,h=e.firmaH*k;
-  const blk=h+4+(e.firmaNombre?5:0)+(e.firmaCargo?4.5:0)+4;
-  y+=8;if(y+blk>H-28){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?8:4)}
-  const cxF=W-M-38;
-  try{pdf.addImage(e.firma,'PNG',cxF-w/2,y+(fh-h),w,h)}catch(_){}
-  y+=fh+1.5;pdf.setDrawColor(120);pdf.setLineWidth(.3);pdf.line(cxF-36,y,cxF+36,y);y+=4.5;
-  if(e.firmaNombre){font('bold',9.5);negro();pdf.text(e.firmaNombre,cxF,y,{align:'center'});y+=4.5}
-  if(e.firmaCargo){font('normal',8.5);gris();pdf.text(e.firmaCargo,cxF,y,{align:'center'});y+=4.5}
- }
 
  /* --- Pie de página: redes sociales, texto libre, número de página --- */
  const rs=redesTexto();const n=pdf.getNumberOfPages();
  for(let p=1;p<=n;p++){pdf.setPage(p);
   if(tp==='elegante'){pdf.setFillColor(...C);pdf.rect(0,0,5,H,'F')}
   if(tp==='moderna'||tp==='ejecutiva'){pdf.setFillColor(...C);pdf.rect(0,H-4,W,4,'F');if(p>1){pdf.setFillColor(...DK);pdf.rect(0,0,W,4,'F')}}
+  if(CO){
+   let yc=H-29;pdf.setDrawColor(200);pdf.setLineWidth(.3);pdf.line(M,yc,W-M,yc);yc+=5;font('normal',8.5);pdf.setTextColor(60);
+   if(e.telefono)pdf.text('Tel. '+e.telefono,M,yc);if(e.web)pdf.text(e.web,W/2,yc,{align:'center'});if(e.email)pdf.text(e.email,W-M,yc,{align:'right'});
+   yc+=6;font('bold',8.5);negro();pdf.text(pdf.splitTextToSize(e.nombre,95)[0],M,yc);let yR=yc;
+   font('normal',8);gris();pdf.splitTextToSize([e.ident,e.direccion].filter(Boolean).join('  ·  '),95).slice(0,2).forEach((l,i)=>pdf.text(l,M,yc+4+i*3.8));
+   if(rs.length){font('bold',8);pdf.setTextColor(...C);rs.slice(0,4).forEach(r=>{pdf.text(r,W-M,yR,{align:'right'});yR+=3.8})}
+   font('normal',7.5);pdf.setTextColor(150);pdf.text(`Página ${p} de ${n}`,W-M,H-5,{align:'right'});if(e.pie)pdf.text(pdf.splitTextToSize(e.pie,W-2*M-30)[0],M,H-5);
+   continue;
+  }
   let yf=H-11;
   font('normal',8);pdf.setTextColor(140);
   pdf.text(`Página ${p} de ${n}`,W-M,yf,{align:'right'});
