@@ -165,6 +165,7 @@ function vEditor(arg){
   ${(S.emp.pagos||[]).some(g=>g.activo!==false)?`<label style="display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px;margin-top:12px"><input type="checkbox" id="verPagos" style="width:22px;height:22px" ${D.verPagos!==false?'checked':''}> Mostrar formas de pago en el PDF</label>`:''}
   ${S.emp.marcaAgua&&S.emp.logo?`<label style="display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px;margin-top:12px"><input type="checkbox" id="verMarca" style="width:22px;height:22px" ${D.verMarca!==false?'checked':''}> Marca de agua en el PDF</label>`:''}
   ${S.emp.firma?`<label style="display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px;margin-top:12px"><input type="checkbox" id="verFirma" style="width:22px;height:22px" ${D.verFirma!==false?'checked':''}> Incluir firma en el PDF</label>`:''}</div>
+ <button class="btn ghost blk" style="margin-bottom:8px" onclick="vistaPrevia()">👁 Vista previa</button>
  <button class="btn blk" onclick="guardarDoc(true)">📄 Guardar y descargar PDF</button>
  <div class="grid2" style="margin-top:8px"><button class="btn sec" onclick="guardarDoc(false)">💾 Guardar</button><button class="btn sec" onclick="compartir()">📤 Compartir</button></div>
  ${!D.nuevo?`<div class="grid2" style="margin-top:8px">${D.tipo==='P'?`<button class="btn ghost" onclick="aFactura()">🧾 Convertir en factura</button>`:`<button class="btn ghost" onclick="duplicar()">⧉ Duplicar</button>`}<button class="btn red" onclick="borrarDoc()">🗑 Eliminar</button></div>`:''}
@@ -269,7 +270,7 @@ function vEmpresa(){
  if(e.firma)$('#qfirma').onclick=async()=>{guardarCamposFirma();Object.assign(S.emp,{firma:'',firmaW:0,firmaH:0});await save('emp');render()};
  $('#logo').onchange=ev=>cargarLogo(ev.target.files[0]);
  document.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=async()=>{S.emp.plantilla=b.dataset.tpl;await save('emp');document.querySelectorAll('[data-tpl]').forEach(x=>x.classList.toggle('on',x===b));toast('Plantilla: '+b.textContent.trim())});
- $('#muestra').onclick=()=>{const d={tipo:'P',numero:(S.emp.prefP||'P-')+'0000',fecha:hoy(),vence:sumDias(hoy(),S.emp.validez),cli:{nombre:'Cliente de ejemplo',doc:'V-12.345.678',telefono:'0412-0000000',email:'cliente@correo.com'},items:[{d:'Producto o servicio de ejemplo',c:2,p:150},{d:'Otro servicio con una descripción un poco más larga para ver cómo se acomoda el texto',c:1,p:480}],desc:0,imp:S.emp.impuesto,notas:S.emp.notaP};verPDF(d)};
+ $('#muestra').onclick=()=>{const d={tipo:'P',numero:(S.emp.prefP||'P-')+'0000',fecha:hoy(),vence:sumDias(hoy(),S.emp.validez),cli:{nombre:'Cliente de ejemplo',doc:'V-12.345.678',telefono:'0412-0000000',email:'cliente@correo.com'},items:[{d:'Producto o servicio de ejemplo',c:2,p:150},{d:'Otro servicio con una descripción un poco más larga para ver cómo se acomoda el texto',c:1,p:480}],desc:0,imp:S.emp.impuesto,notas:S.emp.notaP};vistaPrevia(d)};
  if(e.logo)$('#qlogo').onclick=async()=>{Object.assign(S.emp,{logo:'',logoW:0,logoH:0,logoOrig:''});await save('emp');render()};
  $('#imp').onchange=ev=>importar(ev.target.files[0]);
  $('#eok').onclick=async()=>{
@@ -288,6 +289,23 @@ const TPAGO={
  zelle:{n:'Zelle',f:[['correo','Correo o teléfono'],['titular','Titular']]},
  otro:{n:'Otro',f:[['nombre','Nombre (ej. Nequi, PayPal, Efectivo)'],['detalle','Datos']]}
 };
+function pagoCampos(g){const v=k=>(g[k]||'').trim();let t,f;switch(g.tipo){
+ case'banco':t=v('banco')||'Cuenta bancaria';f=[['Tipo',v('tipoCta')],['Cuenta',v('numero')],['Titular',v('titular')],['C.I./RIF',v('doc')]];break;
+ case'pagomovil':t='Pago móvil';f=[['Banco',v('banco')],['Teléfono',v('telefono')],['C.I./RIF',v('doc')]];break;
+ case'binance':t='Binance';f=[['Pay ID',v('payid')],['Usuario',v('usuario')],['Red',v('red')],['Wallet',v('wallet')]];break;
+ case'zelle':t='Zelle';f=[['Correo',v('correo')],['Titular',v('titular')]];break;
+ default:t=v('nombre')||'Otro';f=[['',v('detalle')]]}
+ return{tipo:g.tipo,t,f:f.filter(r=>r[1])}}
+function iconoPago(k,rgb){const key='p'+k+rgb;if(ICO[key])return ICO[key];
+ const z=96,cv=document.createElement('canvas');cv.width=cv.height=z;const c=cv.getContext('2d');
+ c.fillStyle=`rgb(${rgb})`;c.beginPath();c.arc(z/2,z/2,z/2,0,7);c.fill();c.fillStyle=c.strokeStyle='#fff';c.lineJoin=c.lineCap='round';
+ const txt=(t,sz,dy=0)=>{c.font=`bold ${sz}px Arial,Helvetica,sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillText(t,z/2,z/2+dy)};
+ if(k==='banco'){c.beginPath();c.moveTo(22,40);c.lineTo(48,24);c.lineTo(74,40);c.closePath();c.fill();[30,44,58].forEach(x=>c.fillRect(x,44,8,20));c.fillRect(22,66,52,7)}
+ else if(k==='pagomovil'){c.lineWidth=6;c.beginPath();c.roundRect?c.roundRect(33,20,30,56,6):c.rect(33,20,30,56);c.stroke();c.beginPath();c.arc(48,66,3.5,0,7);c.fill()}
+ else if(k==='binance'){const d=(x,y,r)=>{c.beginPath();c.moveTo(x,y-r);c.lineTo(x+r,y);c.lineTo(x,y+r);c.lineTo(x-r,y);c.closePath();c.fill()};d(48,48,10);d(48,24,7);d(48,72,7);d(24,48,7);d(72,48,7)}
+ else if(k==='zelle'){txt('Z',52,3)}
+ else txt('$',52,3);
+ return ICO[key]=cv.toDataURL('image/png')}
 function pagoTexto(g){const v=k=>(g[k]||'').trim();switch(g.tipo){
  case'banco':return[v('banco')||'Banco',[v('tipoCta')&&'Cuenta '+v('tipoCta'),v('numero')&&'Nº '+v('numero'),v('titular')&&'Titular: '+v('titular'),v('doc')].filter(Boolean).join('  ·  ')];
  case'pagomovil':return['Pago móvil',[v('banco'),v('telefono')&&'Tel. '+v('telefono'),v('doc')].filter(Boolean).join('  ·  ')];
@@ -457,7 +475,7 @@ function crearPDF(d){
  if(e.marcaAgua&&e.logo&&d.verMarca!==false){const op=+e.marcaOpac||0.08,mw=W*(+e.marcaTam||0.6),k=Math.min(mw/e.logoW,(H*0.6)/e.logoH),w=e.logoW*k,h=e.logoH*k;
   const marca=()=>{try{pdf.saveGraphicsState();pdf.setGState(new pdf.GState({opacity:op}));pdf.addImage(e.logo,'PNG',(W-w)/2,(H-h)/2,w,h,'marca','FAST');pdf.restoreGraphicsState()}catch(_){}};
   marca();const AP=pdf.addPage.bind(pdf);pdf.addPage=(...a)=>{const r=AP(...a);marca();return r};}
- let y=M;const LIM=CO?H-40:H-24;const cur=e.moneda?` (${e.moneda})`:'';
+ let y=M;const LIM=CO?H-38:H-24;const cur=e.moneda?` (${e.moneda})`:'';
 
  /* --- Encabezado --- */
  if(tp==='moderna'||tp==='ejecutiva'){
@@ -471,7 +489,7 @@ function crearPDF(d){
   const ym=metaDer(y-6);y=Math.max(y+7,ym+3);
  }else if(CO){
   font('normal',26);negro();pdf.text(d.tipo==='P'?'Presupuesto':'Factura',M,y+9);
-  const lg=logoBox(W-M,y,44,34,'r');
+  const lg=logoBox(W-M,y,40,28,'r');
   y=Math.max(y+16,y+lg.h)+7;
   font('bold',9);negro();pdf.text(e.nombre,M,y);const wN=pdf.getTextWidth(e.nombre);
   const resto=[e.ident,e.direccion].filter(Boolean).join(', ');if(resto){font('normal',9);gris();pdf.text(pdf.splitTextToSize(', '+resto,W-2*M-wN-2)[0],M+wN,y)}
@@ -571,22 +589,34 @@ function crearPDF(d){
  if(d.notas){font(estN(),TN);const L=pdf.splitTextToSize(d.notas,W-2*M);if(y+L.length*LH+8>LIM){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0)}
   font('bold',TN+1);negro();pdf.text('Notas y condiciones',M,y);y+=TN*0.5+1;font(estN(),TN);gris();y=parrafos(d.notas,M,y,W-2*M,LH)+6;}
 
- /* --- Formas de pago --- */
- const PG=d.verPagos===false?[]:(e.pagos||[]).filter(g=>g.activo!==false).map(pagoTexto);
- const lado=CO&&conFirma,PW=lado?W-2*M-58:W-2*M;
+ /* --- Formas de pago: tarjetas con ícono --- */
+ const PG=d.verPagos===false?[]:(e.pagos||[]).filter(g=>g.activo!==false).map(pagoCampos);
+ const AC=tp==='ejecutiva'?DK:C,gap=4;
+ const medir=PW=>{const cols=PW>=110?2:1,cw=(PW-gap*(cols-1))/cols;
+  const med=PG.map(g=>{font('normal',TN-.5);const lw=g.f.some(r=>r[0])?Math.max(...g.f.map(r=>pdf.getTextWidth(r[0]?r[0]+':':'')))+2:0;
+   font(estN(),TN);const rows=g.f.map(([l,v])=>({l,L:pdf.splitTextToSize(v,cw-7-lw)}));
+   return{g,lw,rows,h:10.8+rows.reduce((s2,r)=>s2+r.L.length*LH+0.5,0)+1.6}});
+  const filasC=[];for(let i=0;i<med.length;i+=cols)filasC.push(med.slice(i,i+cols));
+  return{cols,cw,filasC,alto:7+filasC.reduce((s2,f)=>s2+Math.max(...f.map(c=>c.h))+gap,0)-gap}};
+ const dibTarjetas=(L,y0)=>{font('bold',9.5);pdf.setTextColor(...AC);pdf.text('FORMAS DE PAGO',M,y0+4);let yc=y0+7;
+  L.filasC.forEach(fila=>{const fh=Math.max(...fila.map(c=>c.h));
+   fila.forEach((c,i)=>{const x=M+i*(L.cw+gap),cw=L.cw;
+    if(tp==='minimal'){pdf.setDrawColor(215);pdf.setLineWidth(.3);pdf.roundedRect(x,yc,cw,fh,1.5,1.5)}
+    else if(CO){pdf.setFillColor(244,245,247);pdf.rect(x,yc,cw,fh,'F');pdf.setFillColor(...AC);pdf.rect(x,yc,1.2,fh,'F')}
+    else{pdf.setFillColor(...tint(AC,tp==='clasica'?.94:.91));pdf.roundedRect(x,yc,cw,fh,2,2,'F')}
+    try{pdf.addImage(iconoPago(c.g.tipo,AC.join(',')),'PNG',x+3.5,yc+2.2,4.8,4.8)}catch(_){}
+    font('bold',TN+.8);negro();pdf.text(pdf.splitTextToSize(c.g.t,cw-14)[0],x+10,yc+5.8);
+    let yy=yc+10.8;c.rows.forEach(r=>{if(r.l){font('normal',TN-.5);pdf.setTextColor(120);pdf.text(r.l+':',x+3.5,yy)}
+     font(estN(),TN);pdf.setTextColor(35);pdf.text(r.L,x+3.5+c.lw,yy);yy+=r.L.length*LH+0.5})});
+   yc+=fh+gap})};
+ const nuevaPag=()=>{pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0)};
+ const firmaCO=CO&&conFirma;
  if(PG.length){
-  font(estN(),TN);const filas=PG.map(([a,b])=>({a,b:b||'',L:pdf.splitTextToSize(b||'',PW-50)}));
-  const alto=8+filas.reduce((s,f)=>s+Math.max(1,f.L.length)*LH+2.2,0)+3;
-  if(y+Math.max(alto,lado?altoF:0)>LIM){pdf.addPage();y=M+(tp==='moderna'||tp==='ejecutiva'?4:0)}
-  if(tp==='minimal'){pdf.setDrawColor(...C);pdf.setLineWidth(.4);pdf.line(M,y,M+40,y)}
-  else if(CO){pdf.setFillColor(244,245,247);pdf.rect(M,y,PW,alto,'F');pdf.setFillColor(...C);pdf.rect(M,y,1.4,alto,'F')}
-  else{pdf.setFillColor(...tint(tp==='ejecutiva'?DK:C,tp==='clasica'?.93:.9));pdf.roundedRect(M,y,PW,alto,2,2,'F')}
-  let yy=y+6;font('bold',9.5);pdf.setTextColor(...(tp==='ejecutiva'?DK:C));pdf.text('FORMAS DE PAGO',M+4,yy);yy+=5.5;
-  filas.forEach(f=>{font('bold',TN);negro();pdf.text(f.a,M+4,yy);font(estN(),TN);pdf.setTextColor(70);parrafos(f.b,M+46,yy,PW-50,LH);yy+=Math.max(1,f.L.length)*LH+2.2});
-  if(lado)dibFirma(W-M-27,y+2);
-  y+=Math.max(alto,lado?altoF:0);
- }else if(lado){if(y+altoF>LIM){pdf.addPage();y=M}dibFirma(W-M-27,y+2);y+=altoF}
-
+  const angosto=firmaCO?medir(W-2*M-58):null,ancho=medir(W-2*M);
+  if(firmaCO&&y+Math.max(angosto.alto,altoF)<=LIM){dibTarjetas(angosto,y);dibFirma(W-M-27,y+6);y+=Math.max(angosto.alto,altoF)+3}
+  else{const extra=firmaCO?altoF+2:0;if(y+ancho.alto+extra>LIM)nuevaPag();dibTarjetas(ancho,y);y+=ancho.alto+3;
+   if(firmaCO){if(y+altoF>LIM)nuevaPag();dibFirma(W-M-27,y+1);y+=altoF}}
+ }else if(firmaCO){if(y+altoF>LIM)nuevaPag();dibFirma(W-M-27,y+2);y+=altoF}
 
  /* --- Pie de página: redes sociales, texto libre, número de página --- */
  const rs=redesLista();const n=pdf.getNumberOfPages();
@@ -616,6 +646,25 @@ function crearPDF(d){
  return pdf;
 }
 const nombreArchivo=d=>`${d.tipo==='P'?'Presupuesto':'Factura'}-${d.numero}-${(d.cli?.nombre||'').replace(/[^\wÀ-ÿ]+/g,'-')}.pdf`.replace(/-+/g,'-');
+function cargarScript(src){return new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src=src;sc.onload=ok;sc.onerror=ko;document.head.appendChild(sc)})}
+async function vistaPrevia(dd){
+ const t=JSON.parse(JSON.stringify(dd||D));if(!dd&&t.nuevo)t.numero=(t.tipo==='P'?S.emp.prefP:S.emp.prefF)+pad(S.seq[t.tipo]);
+ t.items=t.items.filter(i=>String(i.d).trim()||num(i.p)).map(i=>({d:String(i.d).trim(),c:num(i.c),p:num(i.p)}));t.desc=num(t.desc);t.imp=num(t.imp);
+ const ov=document.createElement('div');ov.className='modal';ov.id='prev';ov.style.alignItems='stretch';
+ ov.innerHTML=`<div class="sheet" style="border-radius:0;max-height:none;height:100%;display:flex;flex-direction:column;padding:0;background:#525659">
+  <div style="display:flex;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;background:#fff"><button class="btn ghost" style="flex:1" id="pvx">✕ Cerrar</button>${dd?'':'<button class="btn" style="flex:2" id="pvs">📄 Guardar y descargar</button>'}</div>
+  <div id="pv" style="flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:10px;align-items:center"><p style="color:#fff">Generando vista previa…</p></div></div>`;
+ document.body.appendChild(ov);const cerrar=()=>ov.remove();
+ $('#pvx').onclick=cerrar;if(!dd)$('#pvs').onclick=()=>{cerrar();guardarDoc(true)};
+ try{
+  if(!window.pdfjsLib){await cargarScript('pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js'}
+  const doc=await pdfjsLib.getDocument({data:crearPDF(t).output('arraybuffer')}).promise;const box=$('#pv');box.innerHTML='';
+  const ancho=box.clientWidth-20,dpr=Math.min(2.5,window.devicePixelRatio||1);
+  for(let n=1;n<=doc.numPages;n++){const pg=await doc.getPage(n);const vp0=pg.getViewport({scale:1});const vp=pg.getViewport({scale:ancho/vp0.width*dpr});
+   const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;cv.style.cssText=`width:${ancho}px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)`;box.appendChild(cv);
+   await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise}
+ }catch(err){console.error(err);$('#pv').innerHTML='<p style="color:#fff">No se pudo mostrar la vista previa. Conéctate a internet una vez para descargar el visor.</p>'}
+}
 function verPDF(d){try{const u=URL.createObjectURL(crearPDF(d).output('blob'));const w=window.open(u,'_blank');if(!w)location.href=u}catch(err){toast('Error creando el PDF');console.error(err)}}
 function descargar(d){try{crearPDF(d).save(nombreArchivo(d))}catch(err){toast('Error creando el PDF');console.error(err)}}
 async function compartir(){
