@@ -79,7 +79,7 @@ const DB={db:null,
  get(k){return new Promise(ok=>{const r=this.db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(undefined)})},
  set(k,v){return new Promise((ok,ko)=>{const t=this.db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=ok;t.onerror=()=>ko(t.error)})}
 };
-const EMP0={nombre:'',ident:'',direccion:'',telefono:'',email:'',web:'',logo:'',logoW:0,logoH:0,moneda:'$',decimales:2,impNombre:'IVA',impuesto:0,color:'#0f766e',papel:'letter',prefP:'P-',prefF:'F-',validez:15,credito:0,notaP:'Precios sujetos a cambio después de la fecha de validez.',notaF:'Gracias por su preferencia.',pie:'',plantilla:'clasica',instagram:'',facebook:'',tiktok:'',whatsapp:'',x:'',linkedin:'',youtube:'',pagos:[],firma:'',firmaW:0,firmaH:0,firmaNombre:'',firmaCargo:'',notasJust:true,notasCursiva:false,notasTam:8};
+const EMP0={nombre:'',ident:'',direccion:'',telefono:'',email:'',web:'',logo:'',logoW:0,logoH:0,moneda:'$',decimales:2,impNombre:'IVA',impuesto:0,color:'#0f766e',papel:'letter',prefP:'P-',prefF:'F-',validez:15,credito:0,notaP:'Precios sujetos a cambio después de la fecha de validez.',notaF:'Gracias por su preferencia.',pie:'',plantilla:'clasica',instagram:'',facebook:'',tiktok:'',whatsapp:'',x:'',linkedin:'',youtube:'',pagos:[],firma:'',firmaW:0,firmaH:0,firmaNombre:'',firmaCargo:'',notasJust:true,notasCursiva:false,notasTam:8,marcaAgua:false,marcaOpac:0.08,marcaTam:0.6};
 let S={emp:{...EMP0},clientes:[],docs:[],seq:{P:1,F:1}};
 let view='docs',filtro='T',busca='';
 async function load(){for(const k of ['emp','clientes','docs','seq']){const v=await DB.get(k);if(v!==undefined)S[k]=v}S.emp={...EMP0,...S.emp}}
@@ -163,6 +163,7 @@ function vEditor(arg){
  </div>
  <div class="card"><label style="margin-top:0">Notas / condiciones</label><textarea id="notas">${esc(D.notas)}</textarea>
   ${(S.emp.pagos||[]).some(g=>g.activo!==false)?`<label style="display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px;margin-top:12px"><input type="checkbox" id="verPagos" style="width:22px;height:22px" ${D.verPagos!==false?'checked':''}> Mostrar formas de pago en el PDF</label>`:''}
+  ${S.emp.marcaAgua&&S.emp.logo?`<label style="display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px;margin-top:12px"><input type="checkbox" id="verMarca" style="width:22px;height:22px" ${D.verMarca!==false?'checked':''}> Marca de agua en el PDF</label>`:''}
   ${S.emp.firma?`<label style="display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px;margin-top:12px"><input type="checkbox" id="verFirma" style="width:22px;height:22px" ${D.verFirma!==false?'checked':''}> Incluir firma en el PDF</label>`:''}</div>
  <button class="btn blk" onclick="guardarDoc(true)">📄 Guardar y descargar PDF</button>
  <div class="grid2" style="margin-top:8px"><button class="btn sec" onclick="guardarDoc(false)">💾 Guardar</button><button class="btn sec" onclick="compartir()">📤 Compartir</button></div>
@@ -172,7 +173,7 @@ function vEditor(arg){
  document.querySelectorAll('[data-k]').forEach(el=>el.oninput=()=>{const k=+el.dataset.k;D.items[k][el.dataset.f]=el.value;$('#lt'+k).textContent=money(num(D.items[k].c)*num(D.items[k].p));upd()});
  ['desc','imp'].forEach(id=>$('#'+id).oninput=e=>{D[id]=e.target.value;upd()});
  $('#notas').oninput=e=>D.notas=e.target.value;
- $('#fecha').onchange=e=>D.fecha=e.target.value;$('#vence').onchange=e=>D.vence=e.target.value;$('#estado').onchange=e=>D.estado=e.target.value;$('#plant').onchange=e=>D.plantilla=e.target.value;if($('#verPagos'))$('#verPagos').onchange=e=>D.verPagos=e.target.checked;if($('#verFirma'))$('#verFirma').onchange=e=>D.verFirma=e.target.checked;
+ $('#fecha').onchange=e=>D.fecha=e.target.value;$('#vence').onchange=e=>D.vence=e.target.value;$('#estado').onchange=e=>D.estado=e.target.value;$('#plant').onchange=e=>D.plantilla=e.target.value;if($('#verPagos'))$('#verPagos').onchange=e=>D.verPagos=e.target.checked;if($('#verFirma'))$('#verFirma').onchange=e=>D.verFirma=e.target.checked;if($('#verMarca'))$('#verMarca').onchange=e=>D.verMarca=e.target.checked;
 }
 function htmlTot(t){return `<div class="tot"><span>Subtotal</span><span>${money(t.sub)}</span></div>${t.des?`<div class="tot"><span>Descuento</span><span>- ${money(t.des)}</span></div>`:''}${t.imp?`<div class="tot"><span>${esc(S.emp.impNombre||'Impuesto')}</span><span>${money(t.imp)}</span></div>`:''}<div class="tot big"><span>Total</span><span>${money(t.total)}</span></div>`}
 function agregarLinea(){D.items.push({d:'',c:1,p:0});render();setTimeout(()=>{const a=document.querySelectorAll('[data-f=d]');a[a.length-1].focus()},50)}
@@ -249,6 +250,10 @@ function vEmpresa(){
   <label>Nota por defecto en facturas</label><textarea id="e_notaF">${esc(e.notaF)}</textarea>
   ${T('pie','Texto corto al pie del PDF (opcional)')}
   <label style="display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px;margin-top:12px"><input type="checkbox" id="e_notasJust" style="width:22px;height:22px" ${e.notasJust!==false?'checked':''}> Notas y formas de pago justificadas</label>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px;margin-top:12px"><input type="checkbox" id="e_marcaAgua" style="width:22px;height:22px" ${e.marcaAgua?'checked':''}> Logo como marca de agua</label>
+  <div class="grid2"><div><label>Intensidad</label><select id="e_marcaOpac">${[[0.04,'Muy suave'],[0.08,'Suave'],[0.12,'Media'],[0.18,'Fuerte']].map(([v,n])=>`<option value="${v}" ${(+e.marcaOpac||0.08)===v?'selected':''}>${n}</option>`).join('')}</select></div>
+  <div><label>Tamaño</label><select id="e_marcaTam">${[[0.4,'Pequeña'],[0.6,'Mediana'],[0.8,'Grande']].map(([v,n])=>`<option value="${v}" ${(+e.marcaTam||0.6)===v?'selected':''}>${n}</option>`).join('')}</select></div></div>
+  <button type="button" class="btn ghost blk" style="margin-top:8px" onclick="document.getElementById('eok').click();setTimeout(()=>document.getElementById('muestra').click(),300)">👁 Guardar y ver muestra</button>
   <label>Tamaño de letra de notas y formas de pago</label><select id="e_notasTam">${[[7,'Muy pequeña (7)'],[7.5,'Pequeña (7,5)'],[8,'Normal (8)'],[8.5,'Mediana (8,5)'],[9,'Grande (9)'],[10,'Muy grande (10)']].map(([v,n])=>`<option value="${v}" ${(+e.notasTam||8)===v?'selected':''}>${n}</option>`).join('')}</select>
   <label style="display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px;margin-top:8px"><input type="checkbox" id="e_notasCursiva" style="width:22px;height:22px" ${e.notasCursiva?'checked':''}> Notas y formas de pago en <i>cursiva</i></label>
   <div class="grid2"><div><label>Color de la marca</label><input type="color" id="e_color" value="${esc(e.color)}" style="height:44px;padding:4px"></div><div><label>Tamaño de papel</label><select id="e_papel"><option value="letter" ${e.papel==='letter'?'selected':''}>Carta</option><option value="a4" ${e.papel==='a4'?'selected':''}>A4</option></select></div></div>
@@ -269,7 +274,7 @@ function vEmpresa(){
  $('#imp').onchange=ev=>importar(ev.target.files[0]);
  $('#eok').onclick=async()=>{
   for(const k of ['firmaNombre','firmaCargo','nombre','ident','direccion','telefono','email','web','moneda',...REDES.map(r=>r[0]),'impNombre','prefP','prefF','notaP','notaF','pie','color','papel','decimales'])S.emp[k]=$('#e_'+k).value.trim();
-  S.emp.notasJust=$('#e_notasJust').checked;S.emp.notasCursiva=$('#e_notasCursiva').checked;S.emp.notasTam=+$('#e_notasTam').value;
+  S.emp.notasJust=$('#e_notasJust').checked;S.emp.notasCursiva=$('#e_notasCursiva').checked;S.emp.notasTam=+$('#e_notasTam').value;S.emp.marcaAgua=$('#e_marcaAgua').checked;S.emp.marcaOpac=+$('#e_marcaOpac').value;S.emp.marcaTam=+$('#e_marcaTam').value;
   S.emp.impuesto=num($('#e_impuesto').value);S.emp.validez=parseInt($('#e_validez').value)||0;S.emp.credito=parseInt($('#e_credito').value)||0;S.emp.decimales=+S.emp.decimales;
   S.seq.P=Math.max(1,parseInt($('#sP').value)||1);S.seq.F=Math.max(1,parseInt($('#sF').value)||1);
   if(!S.emp.nombre){toast('Escribe el nombre de la empresa');return}
@@ -448,6 +453,10 @@ function crearPDF(d){
  const meta=[['Nº',d.numero],['Fecha',fFecha(d.fecha)]];if(d.vence)meta.push([d.tipo==='P'?'Válido hasta':'Vence',fFecha(d.vence)]);
  const logoBox=(x,yy,mw,mh,al='l')=>{if(!e.logo)return{w:0,h:0};const k=Math.min(mw/e.logoW,mh/e.logoH);const w=e.logoW*k,h=e.logoH*k;const xx=al==='c'?x-w/2:al==='r'?x-w:x;try{pdf.addImage(e.logo,'PNG',xx,yy,w,h)}catch(_){}return{w,h}};
  const metaDer=(yy,col)=>{meta.forEach(([a,b])=>{font('normal',10);col?pdf.setTextColor(...col):gris();pdf.text(a+':',W-M-32,yy,{align:'right'});font('bold');col?pdf.setTextColor(...col):negro();pdf.text(b,W-M,yy,{align:'right'});yy+=5});return yy};
+ /* --- Marca de agua: logo transparente detrás del contenido, en cada página --- */
+ if(e.marcaAgua&&e.logo&&d.verMarca!==false){const op=+e.marcaOpac||0.08,mw=W*(+e.marcaTam||0.6),k=Math.min(mw/e.logoW,(H*0.6)/e.logoH),w=e.logoW*k,h=e.logoH*k;
+  const marca=()=>{try{pdf.saveGraphicsState();pdf.setGState(new pdf.GState({opacity:op}));pdf.addImage(e.logo,'PNG',(W-w)/2,(H-h)/2,w,h,'marca','FAST');pdf.restoreGraphicsState()}catch(_){}};
+  marca();const AP=pdf.addPage.bind(pdf);pdf.addPage=(...a)=>{const r=AP(...a);marca();return r};}
  let y=M;const LIM=CO?H-40:H-24;const cur=e.moneda?` (${e.moneda})`:'';
 
  /* --- Encabezado --- */
