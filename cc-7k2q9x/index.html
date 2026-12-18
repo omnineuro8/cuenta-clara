@@ -264,7 +264,7 @@ function vEmpresa(){
  <button class="btn blk" id="eok">Guardar datos</button>
  <div class="card" style="margin-top:14px"><h3>Respaldo de datos</h3><p class="mu">Todo se guarda solo en este teléfono. Si borras la app o los datos del navegador, se pierde. Descarga un respaldo de vez en cuando (y guárdalo en Drive o WhatsApp).</p>
   <div class="grid2"><button class="btn sec" onclick="exportar()">⬇ Descargar respaldo</button><label class="btn ghost" style="margin:0;color:var(--tx)">⬆ Restaurar<input type="file" accept=".json,application/json" id="imp" hidden></label></div></div>
- <p class="brand">Cuenta Clara · un servicio de Calven</p>`;
+ <p class="brand">Cuenta Clara · un servicio de Calven · versión 13</p>`;
  pintarPagos();
  $('#firmaF').onchange=ev=>cargarFirma(ev.target.files[0]);
  if(e.firma)$('#qfirma').onclick=async()=>{guardarCamposFirma();Object.assign(S.emp,{firma:'',firmaW:0,firmaH:0});await save('emp');render()};
@@ -687,7 +687,7 @@ function confirmar(msg,fn){modal(`<p style="font-size:16px">${esc(msg)}</p><butt
 (async()=>{
  try{await DB.open();await load()}catch(e){$('#app').innerHTML='<div class="card">Este navegador no permite guardar datos (¿modo incógnito?).</div>';return}
  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
- if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});let recargado=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!recargado){recargado=true;location.reload()}});
  render();
 })();
 </script>
