@@ -59,7 +59,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--c);border-color:
 .grid3{display:grid;grid-template-columns:2fr 1fr;gap:8px}
 h3{margin:4px 0 8px;font-size:16px}
 .tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}.tpl{border:2px solid var(--bd);border-radius:10px;background:#fff;padding:4px;font:inherit;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:4px}.tpl img{width:100%;aspect-ratio:.77;object-fit:cover;object-position:top;border-radius:6px;background:#f1f5f9}.tpl.on{border-color:var(--c);box-shadow:0 0 0 2px var(--c2)}.tpl.on span{color:var(--c);font-weight:700}
-input[type=checkbox]{accent-color:var(--c)}
+input[type=checkbox],input[type=range]{accent-color:var(--c)}
 .brand{font-size:11px;color:var(--mu);text-align:center;margin-top:16px}
 </style>
 </head>
@@ -225,7 +225,7 @@ function vEmpresa(){
  const T=(k,l,t='text',x='')=>`<label>${l}</label><input type="${t}" id="e_${k}" value="${esc(e[k])}" ${x}>`;
  $('#app').innerHTML=`
  <div class="card"><h3>Logo</h3>${e.logo?`<img class="logo-prev" src="${e.logo}">`:'<p class="mu">Sin logo</p>'}
-  <div class="row"><label class="btn sec" style="margin:0;color:var(--c)">📷 ${e.logo?'Cambiar':'Subir'} logo<input type="file" accept="image/*" id="logo" hidden></label>${e.logo?`<button class="btn ghost" id="qlogo">Quitar</button>`:''}</div></div>
+  <div class="row" style="flex-wrap:wrap"><label class="btn sec" style="margin:0;color:var(--c)">📷 ${e.logo?'Cambiar':'Subir'}<input type="file" accept="image/*" id="logo" hidden></label>${e.logo?`<button type="button" class="btn sec" onclick="recortarLogo(S.emp.logoOrig||S.emp.logo)">✂️ Recortar</button><button class="btn ghost" id="qlogo">Quitar</button>`:''}</div></div>
  <div class="card"><h3>Firma</h3>${e.firma?`<img class="logo-prev" src="${e.firma}" style="background:#fff">`:'<p class="mu" style="margin-top:0">Sin firma. Aparecerá al final de los PDF.</p>'}
   <div class="row" style="flex-wrap:wrap"><button type="button" class="btn sec" onclick="dibujarFirma()">✍️ Dibujar</button><label class="btn sec" style="margin:0;color:var(--c)">📷 Subir imagen<input type="file" accept="image/*" id="firmaF" hidden></label>${e.firma?`<button type="button" class="btn ghost" id="qfirma">Quitar</button>`:''}</div>
   <p class="mu">Si subes una foto de la firma en papel blanco, el fondo se quita solo.</p>
@@ -262,7 +262,7 @@ function vEmpresa(){
  $('#logo').onchange=ev=>cargarLogo(ev.target.files[0]);
  document.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=async()=>{S.emp.plantilla=b.dataset.tpl;await save('emp');document.querySelectorAll('[data-tpl]').forEach(x=>x.classList.toggle('on',x===b));toast('Plantilla: '+b.textContent.trim())});
  $('#muestra').onclick=()=>{const d={tipo:'P',numero:(S.emp.prefP||'P-')+'0000',fecha:hoy(),vence:sumDias(hoy(),S.emp.validez),cli:{nombre:'Cliente de ejemplo',doc:'V-12.345.678',telefono:'0412-0000000',email:'cliente@correo.com'},items:[{d:'Producto o servicio de ejemplo',c:2,p:150},{d:'Otro servicio con una descripción un poco más larga para ver cómo se acomoda el texto',c:1,p:480}],desc:0,imp:S.emp.impuesto,notas:S.emp.notaP};verPDF(d)};
- if(e.logo)$('#qlogo').onclick=async()=>{Object.assign(S.emp,{logo:'',logoW:0,logoH:0});await save('emp');render()};
+ if(e.logo)$('#qlogo').onclick=async()=>{Object.assign(S.emp,{logo:'',logoW:0,logoH:0,logoOrig:''});await save('emp');render()};
  $('#imp').onchange=ev=>importar(ev.target.files[0]);
  $('#eok').onclick=async()=>{
   for(const k of ['firmaNombre','firmaCargo','nombre','ident','direccion','telefono','email','web','moneda',...REDES.map(r=>r[0]),'impNombre','prefP','prefF','notaP','notaF','pie','color','papel','decimales'])S.emp[k]=$('#e_'+k).value.trim();
@@ -332,10 +332,58 @@ function dibujarFirma(){
 }
 function cargarLogo(file){
  if(!file)return;const fr=new FileReader();
- fr.onload=()=>{const im=new Image();im.onload=async()=>{const M=500,k=Math.min(1,M/Math.max(im.width,im.height));const w=Math.round(im.width*k),h=Math.round(im.height*k);
+ fr.onload=()=>{const im=new Image();im.onload=async()=>{const M=1200,k=Math.min(1,M/Math.max(im.width,im.height));const w=Math.round(im.width*k),h=Math.round(im.height*k);
   const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(im,0,0,w,h);
-  Object.assign(S.emp,{logo:cv.toDataURL('image/png'),logoW:w,logoH:h});await save('emp');render();toast('Logo guardado')};im.src=fr.result};
+  recortarLogo(cv.toDataURL('image/png'))};im.src=fr.result};
  fr.readAsDataURL(file);
+}
+/* ===== Recortador de logo: original, rectángulo, cuadrado o círculo ===== */
+function recortarLogo(src){
+ const FORMAS=[['orig','Original'],['rect','Rectángulo'],['cuad','Cuadrado'],['circ','Círculo']];
+ let forma=S.emp.logoForma||'orig',zoom=1,ox=0,oy=0;
+ modal(`<h3>Recortar logo</h3><div class="tabs" id="formas">${FORMAS.map(([k,n])=>`<button type="button" data-fo="${k}">${n}</button>`).join('')}</div>
+  <canvas id="crop" style="width:100%;display:block;border-radius:10px;touch-action:none;background:repeating-conic-gradient(#e5e7eb 0 25%,#fff 0 50%) 0/16px 16px"></canvas>
+  <div id="zbox"><label>Zoom</label><input type="range" id="zoom" min="1" max="5" step="0.01" value="1"><p class="mu" style="margin:6px 0 0">Arrastra la imagen para encuadrarla.</p></div>
+  <button type="button" class="btn blk" style="margin-top:12px" id="lok">Usar este logo</button>`);
+ const cv=$('#crop'),ctx=cv.getContext('2d'),dpr=window.devicePixelRatio||1,im=new Image();
+ let Wc=0,Hc=0;
+ const frame=()=>{if(forma==='rect'){const fw=Wc*.9,fh=fw/2;return{fw,fh}}const z=Math.min(Wc,Hc)*.82;return{fw:z,fh:z}};
+ const base=()=>{const{fw,fh}=frame();return Math.max(fw/im.width,fh/im.height)};
+ const limitar=()=>{const{fw,fh}=frame(),sc=base()*zoom;const mx=Math.max(0,(im.width*sc-fw)/2),my=Math.max(0,(im.height*sc-fh)/2);ox=Math.max(-mx,Math.min(mx,ox));oy=Math.max(-my,Math.min(my,oy))};
+ const pintar=()=>{
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,Wc,Hc);
+  document.querySelectorAll('[data-fo]').forEach(b=>b.classList.toggle('on',b.dataset.fo===forma));$('#zbox').style.display=forma==='orig'?'none':'';
+  if(forma==='orig'){const k=Math.min(Wc*.92/im.width,Hc*.92/im.height);const w=im.width*k,h=im.height*k;ctx.drawImage(im,(Wc-w)/2,(Hc-h)/2,w,h);return}
+  limitar();const{fw,fh}=frame(),sc=base()*zoom,cx=Wc/2,cy=Hc/2;
+  ctx.drawImage(im,cx+ox-im.width*sc/2,cy+oy-im.height*sc/2,im.width*sc,im.height*sc);
+  ctx.save();ctx.beginPath();ctx.rect(0,0,Wc,Hc);
+  if(forma==='circ')ctx.arc(cx,cy,fw/2,0,Math.PI*2,true);else ctx.rect(cx+fw/2,cy-fh/2,-fw,fh);
+  ctx.fillStyle='rgba(15,23,42,.55)';ctx.fill('evenodd');ctx.restore();
+  ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();if(forma==='circ')ctx.arc(cx,cy,fw/2,0,Math.PI*2);else ctx.rect(cx-fw/2,cy-fh/2,fw,fh);ctx.stroke();
+ };
+ im.onload=()=>{Wc=cv.clientWidth;Hc=Math.round(Wc*.8);cv.style.height=Hc+'px';cv.width=Wc*dpr;cv.height=Hc*dpr;pintar()};
+ im.src=src;
+ document.querySelectorAll('[data-fo]').forEach(b=>b.onclick=()=>{forma=b.dataset.fo;zoom=1;ox=oy=0;$('#zoom').value=1;pintar()});
+ $('#zoom').oninput=e=>{zoom=+e.target.value;pintar()};
+ // arrastrar y pellizcar
+ const pts=new Map();let d0=0,z0=1;
+ cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===2){const[a,b]=[...pts.values()];d0=Math.hypot(a[0]-b[0],a[1]-b[1]);z0=zoom}};
+ cv.onpointermove=e=>{if(!pts.has(e.pointerId)||forma==='orig')return;const p=pts.get(e.pointerId);
+  if(pts.size===1){ox+=e.clientX-p[0];oy+=e.clientY-p[1]}
+  pts.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pts.size===2&&d0){const[a,b]=[...pts.values()];zoom=Math.max(1,Math.min(5,z0*Math.hypot(a[0]-b[0],a[1]-b[1])/d0));$('#zoom').value=zoom}
+  pintar()};
+ cv.onpointerup=cv.onpointercancel=e=>{pts.delete(e.pointerId);d0=0};
+ cv.onwheel=e=>{if(forma==='orig')return;e.preventDefault();zoom=Math.max(1,Math.min(5,zoom*(e.deltaY<0?1.08:.93)));$('#zoom').value=zoom;pintar()};
+ $('#lok').onclick=async()=>{
+  let o=document.createElement('canvas'),c=o.getContext('2d');
+  if(forma==='orig'){const k=Math.min(1,600/Math.max(im.width,im.height));o.width=Math.round(im.width*k);o.height=Math.round(im.height*k);c.drawImage(im,0,0,o.width,o.height)}
+  else{const{fw,fh}=frame(),sc=base()*zoom;const r=Math.max(1,Math.min(700,Math.max(250,fw/sc))/fw);
+   o.width=Math.round(fw*r);o.height=Math.round(fh*r);
+   if(forma==='circ'){c.beginPath();c.arc(o.width/2,o.height/2,o.width/2,0,Math.PI*2);c.clip()}
+   c.imageSmoothingQuality='high';c.drawImage(im,(fw/2+ox-im.width*sc/2)*r,(fh/2+oy-im.height*sc/2)*r,im.width*sc*r,im.height*sc*r)}
+  Object.assign(S.emp,{logo:o.toDataURL('image/png'),logoW:o.width,logoH:o.height,logoForma:forma});S.emp.logoOrig=src;
+  await save('emp');cerrarModal();render();toast('Logo guardado ✔')};
 }
 function exportar(){
  const b=new Blob([JSON.stringify({app:'cuentaclara',v:1,fecha:new Date().toISOString(),...S})],{type:'application/json'});
